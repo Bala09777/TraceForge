@@ -58,6 +58,11 @@ During local testing on Kali Linux:
 - Confirmed captured real events were marked `simulated: false`.
 - Ran incident correlation and generated a JSON report.
 - Exported the resulting incidents to CSV.
+- Verified live SSH authentication-event monitoring on December 4, 2026, using a controlled localhost login failure.
+- Confirmed that one failed login producing multiple journal messages does not incorrectly trigger a repeated-failure incident.
+- Verified that three recognized failed-password events within five minutes produce one correlated incident with supporting evidence.
+- Verified IP extraction from SSH pre-authentication connection-close messages.
+- Kept synthetic test events clearly distinguished from genuine journal records.
 
 These results validate the tested local workflow, not detection of every SSH attack or activity from external hosts.
 
@@ -75,7 +80,7 @@ TraceForge is an educational prototype, not a production SIEM or a complete intr
 
 - A matching log pattern does not prove an attack occurred.
 - A single authentication attempt may generate multiple journal messages.
-- Event counts may represent log records rather than unique login attempts.
+- For real SSH evidence, `event_count` counts recognized failed-authentication indicators, while `log_event_count` records supporting journal messages. This heuristic may not identify every unique attempt across all SSH log formats.
 - Detection depends on journal availability, parsing rules, and the configured correlation window.
 - External-host monitoring and production readiness require further testing.
 
