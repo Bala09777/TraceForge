@@ -70,6 +70,17 @@ def extract_source_ip(message):
                 return str(ipaddress.ip_address(candidate))
             except ValueError:
                 continue
+    # Recover IP from SSH pre-auth connection-close messages.
+    fallback = re.search(
+        r"(?P<ip>\S+)\s+port\s+\d+\s+\[preauth\]",
+        message,
+        re.IGNORECASE
+    )
+    if fallback:
+        try:
+            return str(ipaddress.ip_address(fallback.group("ip")))
+        except ValueError:
+            pass
     return None
 
 
@@ -143,9 +154,25 @@ def load_jsonl(path):
     return records, malformed
 
 
+def count_auth_attempts(events, simulated=False):
+    """Count actual failed authentication attempts, not log messages."""
+    if simulated:
+        return len(events)
+
+    return sum(
+        str(event.get("message", "")).lower().startswith((
+            "failed password for ",
+            "failed publickey for ",
+            "failed keyboard-interactive/pam for "
+        ))
+        for event in events
+    )
+
+
 def make_incident(key, events):
     host, process, evidence_type, source_ip = key
     simulated = evidence_type == "SIMULATED_TEST_EVENT"
+    attempts = count_auth_attempts(events, simulated)
 
     return {
         "incident_type": "REPEATED_AUTH_FAILURE_PATTERN",
@@ -154,7 +181,8 @@ def make_incident(key, events):
         "host": host,
         "process": process,
         "source_ip": source_ip,
-        "event_count": len(events),
+        "event_count": attempts,
+        "log_event_count": len(events),
         "first_seen_utc": events[0]["timestamp_utc"],
         "last_seen_utc": events[-1]["timestamp_utc"],
         "evidence_messages": [item.get("message", "") for item in events],
@@ -202,13 +230,13 @@ def correlate_alerts(alerts, window_minutes=5, threshold=3):
 
         for event in events:
             if current and parse_time(event) - parse_time(current[0]) > window:
-                if len(current) >= threshold:
+                if count_auth_attempts(current, key[2] == "SIMULATED_TEST_EVENT") >= threshold:
                     incidents.append(make_incident(key, current))
                 current = []
 
             current.append(event)
 
-        if len(current) >= threshold:
+        if count_auth_attempts(current, key[2] == "SIMULATED_TEST_EVENT") >= threshold:
             incidents.append(make_incident(key, current))
 
     incidents.sort(key=lambda item: item["first_seen_utc"])

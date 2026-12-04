@@ -23,3 +23,6 @@ backups/
 # Local alert recovery artifacts
 alerts.jsonl.pre-repair-*
 alerts.recovered.jsonl
+
+# Local UI backup files
+*.pre-investigation-*
